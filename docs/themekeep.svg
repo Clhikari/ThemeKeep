@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="80" height="80">
+  <defs>
+    <clipPath id="mask">
+      <rect x="18" y="18" width="72" height="72" rx="16" />
+    </clipPath>
+    <linearGradient id="background" gradientUnits="userSpaceOnUse" x1="12" y1="8" x2="96" y2="100">
+      <stop offset="0.0" stop-color="#0B1018" />
+      <stop offset="1.0" stop-color="#131D2D" />
+    </linearGradient>
+    <radialGradient id="blue-light" gradientUnits="userSpaceOnUse" cx="28" cy="28" r="60">
+      <stop offset="0.0" stop-color="#3B82F6" stop-opacity="0.18823529" />
+      <stop offset="1.0" stop-color="#3B82F6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="green-light" gradientUnits="userSpaceOnUse" cx="82" cy="78" r="56">
+      <stop offset="0.0" stop-color="#10B981" stop-opacity="0.15686275" />
+      <stop offset="1.0" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="blue-card" gradientUnits="userSpaceOnUse" x1="32" y1="29" x2="64" y2="71">
+      <stop offset="0.0" stop-color="#60A5FA" />
+      <stop offset="1.0" stop-color="#2563EB" />
+    </linearGradient>
+    <linearGradient id="mint-card" gradientUnits="userSpaceOnUse" x1="36" y1="28" x2="70" y2="72">
+      <stop offset="0.0" stop-color="#34D399" />
+      <stop offset="1.0" stop-color="#0D9488" />
+    </linearGradient>
+    <linearGradient id="front-card" gradientUnits="userSpaceOnUse" x1="39.5" y1="31.5" x2="75.5" y2="77.5">
+      <stop offset="0.0" stop-color="#1E293B" />
+      <stop offset="1.0" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="front-rim" gradientUnits="userSpaceOnUse" x1="39.5" y1="31.5" x2="75.5" y2="77.5">
+      <stop offset="0.0" stop-color="#7BE49D" />
+      <stop offset="1.0" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="shackle" gradientUnits="userSpaceOnUse" x1="52" y1="45" x2="63" y2="54">
+      <stop offset="0.0" stop-color="#7BE49D" />
+      <stop offset="1.0" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="lock-body" gradientUnits="userSpaceOnUse" x1="49.5" y1="54" x2="65.5" y2="67">
+      <stop offset="0.0" stop-color="#7BE49D" />
+      <stop offset="1.0" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#mask)">
+    <path d="M0,0h108v108h-108z" fill="url(#background)" />
+    <path d="M0,0h108v108h-108z" fill="url(#blue-light)" />
+    <path d="M0,0h108v108h-108z" fill="url(#green-light)" />
+    <g transform="rotate(-16 54 54)">
+      <path d="M38,29 H58 A6,6 0 0 1 64,35 V65 A6,6 0 0 1 58,71 H38 A6,6 0 0 1 32,65 V35 A6,6 0 0 1 38,29 Z" stroke="#FFFFFF" stroke-opacity="0.21960784" stroke-width="0.7" fill="url(#blue-card)" />
+    </g>
+    <g transform="rotate(-5 54 54)">
+      <path d="M43.5,29.5 H64.5 A6.5,6.5 0 0 1 71,36 V67 A6.5,6.5 0 0 1 64.5,73.5 H43.5 A6.5,6.5 0 0 1 37,67 V36 A6.5,6.5 0 0 1 43.5,29.5 Z" fill="#000000" fill-opacity="0.18823529" />
+      <path d="M42.5,28 H63.5 A6.5,6.5 0 0 1 70,34.5 V65.5 A6.5,6.5 0 0 1 63.5,72 H42.5 A6.5,6.5 0 0 1 36,65.5 V34.5 A6.5,6.5 0 0 1 42.5,28 Z" stroke="#FFFFFF" stroke-opacity="0.30196078" stroke-width="0.8" fill="url(#mint-card)" />
+    </g>
+    <g transform="rotate(7 54 54)">
+      <path d="M48,33 H70 A7,7 0 0 1 77,40 V72 A7,7 0 0 1 70,79 H48 A7,7 0 0 1 41,72 V40 A7,7 0 0 1 48,33 Z" fill="#000000" fill-opacity="0.28235294" />
+      <path d="M46.5,31.5 H68.5 A7,7 0 0 1 75.5,38.5 V70.5 A7,7 0 0 1 68.5,77.5 H46.5 A7,7 0 0 1 39.5,70.5 V38.5 A7,7 0 0 1 46.5,31.5 Z" stroke-width="1.4" fill="url(#front-card)" stroke="url(#front-rim)" />
+      <path d="M46,38.5 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0" fill="#60A5FA" />
+      <path d="M51.2,38.5 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0" fill="#34D399" />
+      <path d="M56.4,38.5 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0" fill="#FBBF24" />
+      <path d="M52.5,54 V50.5 A5,5 0 0 1 62.5,50.5 V54" fill="#000000" fill-opacity="0" stroke-width="2.4" stroke-linecap="round" stroke="url(#shackle)" />
+      <path d="M52.5,54 H62.5 A3,3 0 0 1 65.5,57 V64 A3,3 0 0 1 62.5,67 H52.5 A3,3 0 0 1 49.5,64 V57 A3,3 0 0 1 52.5,54 Z" fill="url(#lock-body)" />
+      <path d="M57.5,58.8 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" fill="#0F172A" />
+      <path d="M56.7,59.5 H58.3 V63.2 H56.7 Z" fill="#0F172A" />
+    </g>
+  </g>
+</svg>

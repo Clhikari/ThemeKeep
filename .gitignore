@@ -1,0 +1,37 @@
+# Compiled Java / Android artifacts
+*.class
+*.jar
+!deps/*.jar
+*.war
+*.ear
+*.apk
+*.aab
+*.ap_
+*.dex
+*.idsig
+*.jks
+*.p12
+*.keystore
+build/
+out/
+target/
+.gradle/
+
+# IDE & editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+local.properties
+
+# Logs, temporary & OS files
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini

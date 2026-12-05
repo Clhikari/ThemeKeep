@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ThemeKeep</string>
+    <string name="module_description">ThemeKeep 通用主题守护与本地登记模块（Vector >= 3114）：内置 KernelSU / Root 一键初始化与双端守护（system + 主题商店），动态适配系统版本与主题商店 UID。</string>
+</resources>
