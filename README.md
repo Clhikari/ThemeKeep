@@ -7,6 +7,9 @@
   <img src="https://img.shields.io/badge/version-v1.0.0-007ec6?style=flat" alt="版本 v1.0.0">
   <img src="https://img.shields.io/badge/tested_on-HyperOS_4.0.4.0_%C2%B7_Android_17-4c9b46?style=flat" alt="真机实测环境 HyperOS 4.0.4.0、Android 17">
 </p>
+<p align="center">
+  <a href="https://github.com/Clhikari/ThemeKeep/releases/latest"><strong>下载最新版 APK</strong></a> · 在发布页的 Assets 中选择 <code>.apk</code> 文件
+</p>
 
 ## 🎨 主题保留与混搭
 
