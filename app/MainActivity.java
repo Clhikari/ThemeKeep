@@ -1,17 +1,26 @@
 package dev.themekeep.app;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,19 +28,25 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import dev.themekeep.R;
 import dev.themekeep.shared.ThemeSystemIdentity;
 
 /** Universal management UI for initializing root storage, toggling protection, and viewing live state. */
@@ -39,6 +54,7 @@ public final class MainActivity extends Activity {
     private static final int TAB_OVERVIEW = 0;
     private static final int TAB_COMPONENTS = 1;
     private static final int TAB_LOGS = 2;
+    private static final int TAB_ABOUT = 3;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -61,6 +77,7 @@ public final class MainActivity extends Activity {
     private TextView initButton;
     private TextView openThemeButton;
     private TextView refreshButton;
+    private TextView pageTitle;
     private TextView componentsHeader;
     private TextView actionHint;
     private ScrollView[] pages;
@@ -68,6 +85,7 @@ public final class MainActivity extends Activity {
     private Palette palette;
     private int currentTab = TAB_OVERVIEW;
     private boolean suppressSwitchEvent;
+    private Dialog activeDialog;
 
     private static final class Palette {
         final boolean dark;
@@ -86,6 +104,8 @@ public final class MainActivity extends Activity {
         final int buttonPrimaryBg;
         final int buttonPrimaryText;
         final int buttonSecondaryBg;
+        final int accentSoftBg;
+        final int rippleColor;
         final int divider;
 
         Palette(boolean dark) {
@@ -106,6 +126,8 @@ public final class MainActivity extends Activity {
                 this.buttonPrimaryBg = 0xFF3B82F6;
                 this.buttonPrimaryText = 0xFFFFFFFF;
                 this.buttonSecondaryBg = 0xFF252A36;
+                this.accentSoftBg = 0xFF1A263D;
+                this.rippleColor = 0x20FFFFFF;
                 this.divider = 0xFF252A35;
             } else {
                 this.bg = 0xFFF4F6F9;
@@ -123,6 +145,8 @@ public final class MainActivity extends Activity {
                 this.buttonPrimaryBg = 0xFF1E63F5;
                 this.buttonPrimaryText = 0xFFFFFFFF;
                 this.buttonSecondaryBg = 0xFFE9EEF7;
+                this.accentSoftBg = 0xFFEBF2FF;
+                this.rippleColor = 0x18111418;
                 this.divider = 0xFFE9EDF4;
             }
         }
@@ -196,6 +220,12 @@ public final class MainActivity extends Activity {
         }
 
         buildLayout();
+        if (savedInstanceState != null) {
+            int tab = savedInstanceState.getInt("selected_tab", TAB_OVERVIEW);
+            if (tab >= 0 && tab < this.pages.length) {
+                selectTab(tab);
+            }
+        }
         WindowInsetsController controller = window.getInsetsController();
         if (controller != null) {
             int lightFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -220,8 +250,17 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("selected_tab", this.currentTab);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (this.activeDialog != null && this.activeDialog.isShowing()) {
+            this.activeDialog.dismiss();
+        }
         this.executor.shutdownNow();
     }
 
@@ -235,13 +274,12 @@ public final class MainActivity extends Activity {
         topHeader.setGravity(Gravity.CENTER_VERTICAL);
         topHeader.setPadding(dp(20), dp(14), dp(20), dp(12));
 
-        TextView titleView = new TextView(this);
-        titleView.setText("ThemeKeep");
-        titleView.setTextColor(this.palette.textPrimary);
-        titleView.setTextSize(26f);
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        this.pageTitle = new TextView(this);
+        this.pageTitle.setTextColor(this.palette.textPrimary);
+        this.pageTitle.setTextSize(26f);
+        this.pageTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        topHeader.addView(titleView, titleLp);
+        topHeader.addView(this.pageTitle, titleLp);
 
         this.refreshButton = new TextView(this);
         this.refreshButton.setText("刷新");
@@ -267,7 +305,7 @@ public final class MainActivity extends Activity {
         ScrollView overviewPage = buildOverviewPage();
         ScrollView componentsPage = buildComponentsPage();
         ScrollView logsPage = buildLogsPage();
-        this.pages = new ScrollView[]{overviewPage, componentsPage, logsPage};
+        this.pages = new ScrollView[]{overviewPage, componentsPage, logsPage, buildAboutPage()};
         for (ScrollView page : this.pages) {
             this.contentFrame.addView(page, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -546,6 +584,302 @@ public final class MainActivity extends Activity {
         return scroll;
     }
 
+    private ScrollView buildAboutPage() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(18), dp(6), dp(18), dp(22));
+
+        container.addView(buildAboutAuthorHeroCard());
+
+        addSectionLabel(container, getString(R.string.about_section_project), 14);
+        container.addView(buildAboutProjectCard());
+
+        addSectionLabel(container, getString(R.string.about_section_module), 14);
+        LinearLayout specCard = makeCard(20, 18);
+        specCard.setPadding(dp(18), dp(6), dp(18), dp(6));
+        addInfoRow(specCard, getString(R.string.about_pkg_label), ThemeSystemIdentity.APP_PACKAGE, false, true, true);
+        addInfoRow(specCard, getString(R.string.about_scope_label), getString(R.string.about_scope_value), false, false, true);
+        addInfoRow(specCard, getString(R.string.about_target_label), getString(R.string.about_target_value), false, false, true);
+        addInfoRow(specCard, getString(R.string.about_store_label), ThemeSystemIdentity.CONFIG_DIR, true, true, true);
+        container.addView(specCard);
+
+        addSectionLabel(container, getString(R.string.about_licenses), 14);
+        container.addView(buildLicenseCard());
+
+        TextView footer = new TextView(this);
+        footer.setText(R.string.about_footer_note);
+        footer.setTextColor(this.palette.textMuted);
+        footer.setTextSize(12f);
+        footer.setLineSpacing(dpFloat(3f), 1f);
+        footer.setPadding(dp(6), dp(14), dp(6), dp(2));
+        container.addView(footer);
+
+        scroll.addView(container);
+        return scroll;
+    }
+
+    private LinearLayout buildAboutAuthorHeroCard() {
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setPadding(dp(20), dp(20), dp(20), dp(18));
+        hero.setBackground(rippleBg(this.palette.surface, this.palette.border, 1, 22));
+        hero.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openGitHubRepository();
+            }
+        });
+        hero.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                copyText("ThemeKeep GitHub", getString(R.string.about_github_url),
+                        getString(R.string.about_github_copied));
+                return true;
+            }
+        });
+
+        FrameLayout avatarRing = new FrameLayout(this);
+        int ringStrokeColor = (this.palette.buttonPrimaryBg & 0x00FFFFFF) | 0x66000000;
+        avatarRing.setBackground(roundedBg(this.palette.surfaceAlt, ringStrokeColor, 2, 100));
+        avatarRing.setPadding(dp(3), dp(3), dp(3), dp(3));
+
+        ImageView avatarView = new ImageView(this);
+        avatarView.setImageResource(R.drawable.author_avatar);
+        avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarView.setClipToOutline(true);
+        avatarView.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        avatarRing.addView(avatarView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        hero.addView(avatarRing, new LinearLayout.LayoutParams(dp(86), dp(86)));
+
+        TextView nameTv = new TextView(this);
+        nameTv.setText(R.string.about_author_name);
+        nameTv.setTextColor(this.palette.textPrimary);
+        nameTv.setTextSize(22f);
+        nameTv.setLetterSpacing(-0.02f);
+        nameTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nameLp.topMargin = dp(12);
+        hero.addView(nameTv, nameLp);
+
+        TextView bioTv = new TextView(this);
+        bioTv.setText(R.string.about_author_bio);
+        bioTv.setTextColor(this.palette.textMuted);
+        bioTv.setTextSize(13f);
+        bioTv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams bioLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bioLp.topMargin = dp(3);
+        hero.addView(bioTv, bioLp);
+
+        LinearLayout repoPill = new LinearLayout(this);
+        repoPill.setOrientation(LinearLayout.HORIZONTAL);
+        repoPill.setGravity(Gravity.CENTER_VERTICAL);
+        repoPill.setPadding(dp(14), dp(7), dp(12), dp(7));
+        repoPill.setBackground(roundedBg(this.palette.accentSoftBg, 0, 0, 100));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pillLp.topMargin = dp(14);
+        hero.addView(repoPill, pillLp);
+
+        ImageView ghIcon = new ImageView(this);
+        ghIcon.setImageResource(R.drawable.about_github);
+        ghIcon.setColorFilter(this.palette.buttonPrimaryBg);
+        repoPill.addView(ghIcon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+
+        TextView repoText = new TextView(this);
+        repoText.setText(R.string.about_github_repo_label);
+        repoText.setTextColor(this.palette.buttonPrimaryBg);
+        repoText.setTextSize(12.5f);
+        repoText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        LinearLayout.LayoutParams repoTextLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        repoTextLp.leftMargin = dp(7);
+        repoTextLp.rightMargin = dp(4);
+        repoPill.addView(repoText, repoTextLp);
+
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(R.drawable.about_chevron);
+        arrow.setColorFilter(this.palette.buttonPrimaryBg);
+        repoPill.addView(arrow, new LinearLayout.LayoutParams(dp(14), dp(14)));
+
+        return hero;
+    }
+
+    private LinearLayout buildAboutProjectCard() {
+        LinearLayout card = makeCard(20, 16);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView appIcon = new ImageView(this);
+        appIcon.setImageResource(R.drawable.about_brand_icon);
+        appIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        header.addView(appIcon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        TextView appTitle = new TextView(this);
+        appTitle.setText(R.string.app_name);
+        appTitle.setTextColor(this.palette.textPrimary);
+        appTitle.setTextSize(16f);
+        appTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        titleBox.addView(appTitle);
+
+        TextView appSub = new TextView(this);
+        appSub.setText(R.string.about_purpose);
+        appSub.setTextColor(this.palette.textMuted);
+        appSub.setTextSize(12f);
+        appSub.setPadding(0, dp(2), 0, 0);
+        titleBox.addView(appSub);
+
+        LinearLayout.LayoutParams titleBoxLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleBoxLp.leftMargin = dp(12);
+        titleBoxLp.rightMargin = dp(8);
+        header.addView(titleBox, titleBoxLp);
+
+        TextView versionBadge = new TextView(this);
+        versionBadge.setText(getString(R.string.about_version, getSelfVersionText()));
+        versionBadge.setTextColor(this.palette.textPrimary);
+        versionBadge.setTextSize(11.5f);
+        versionBadge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        versionBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        versionBadge.setBackground(rippleBg(this.palette.surfaceAlt, this.palette.border, 1, 100));
+        versionBadge.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyAboutVersionInfo();
+            }
+        });
+        header.addView(versionBadge);
+        card.addView(header);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(this.palette.divider);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        divLp.topMargin = dp(12);
+        divLp.bottomMargin = dp(10);
+        card.addView(divider, divLp);
+
+        LinearLayout metaRow = new LinearLayout(this);
+        metaRow.setOrientation(LinearLayout.HORIZONTAL);
+        metaRow.setBaselineAligned(false);
+        LinearLayout.LayoutParams leftColLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        leftColLp.rightMargin = dp(10);
+        metaRow.addView(makeCompactMetaColumn(
+                getString(R.string.about_compat_label),
+                getString(R.string.about_compat_badge),
+                this.palette.okAccent), leftColLp);
+        metaRow.addView(makeCompactMetaColumn(
+                getString(R.string.about_framework_label),
+                getString(R.string.about_framework_value),
+                this.palette.textPrimary), new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(metaRow);
+
+        return card;
+    }
+
+    private LinearLayout makeCompactMetaColumn(String label, String value, int valueColor) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView labelTv = new TextView(this);
+        labelTv.setText(label);
+        labelTv.setTextColor(this.palette.textMuted);
+        labelTv.setTextSize(11.5f);
+        col.addView(labelTv);
+
+        TextView valueTv = new TextView(this);
+        valueTv.setText(value);
+        valueTv.setTextColor(valueColor);
+        valueTv.setTextSize(13f);
+        valueTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valueTv.setPadding(0, dp(2), 0, 0);
+        col.addView(valueTv);
+        return col;
+    }
+
+    private LinearLayout buildLicenseCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(rippleBg(this.palette.surface, this.palette.border, 1, 20));
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLicenseDialog();
+            }
+        });
+
+        FrameLayout iconBox = new FrameLayout(this);
+        iconBox.setBackground(roundedBg(this.palette.accentSoftBg, 0, 0, 12));
+        ImageView codeIcon = new ImageView(this);
+        codeIcon.setImageResource(R.drawable.about_code);
+        codeIcon.setColorFilter(this.palette.buttonPrimaryBg);
+        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER);
+        iconBox.addView(codeIcon, iconLp);
+        card.addView(iconBox, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView titleTv = new TextView(this);
+        titleTv.setText(R.string.about_libxposed);
+        titleTv.setTextColor(this.palette.textPrimary);
+        titleTv.setTextSize(15f);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        texts.addView(titleTv);
+
+        TextView subTv = new TextView(this);
+        subTv.setText(R.string.about_libxposed_license);
+        subTv.setTextColor(this.palette.textMuted);
+        subTv.setTextSize(12.5f);
+        subTv.setPadding(0, dp(2), 0, 0);
+        texts.addView(subTv);
+
+        LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        textsLp.leftMargin = dp(14);
+        textsLp.rightMargin = dp(10);
+        card.addView(texts, textsLp);
+
+        ImageView chevron = new ImageView(this);
+        chevron.setImageResource(R.drawable.about_chevron);
+        chevron.setColorFilter(this.palette.textMuted);
+        card.addView(chevron, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+        return card;
+    }
+
+    private void addSectionLabel(LinearLayout parent, String title, int topMarginDp) {
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(this.palette.textMuted);
+        label.setTextSize(12.5f);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topMarginDp);
+        lp.bottomMargin = dp(6);
+        lp.leftMargin = dp(6);
+        parent.addView(label, lp);
+    }
+
     private LinearLayout makeLogHeaderCard(String title, View.OnClickListener copyClick) {
         LinearLayout card = makeCard(20, 16);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -574,7 +908,7 @@ public final class MainActivity extends Activity {
         bar.setBackgroundColor(this.palette.surface);
         bar.setElevation(dp(4));
 
-        String[] labels = {"概览", "组件", "日志"};
+        String[] labels = {"概览", "组件", "日志", getString(R.string.about_tab)};
         this.tabViews = new TextView[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final int tabIdx = i;
@@ -598,6 +932,8 @@ public final class MainActivity extends Activity {
 
     private void selectTab(int index) {
         this.currentTab = index;
+        this.pageTitle.setText(index == TAB_ABOUT ? R.string.about_tab : R.string.app_name);
+        this.refreshButton.setVisibility(index == TAB_ABOUT ? View.GONE : View.VISIBLE);
         for (int i = 0; i < this.pages.length; i++) {
             this.pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
             boolean selected = (i == index);
@@ -797,21 +1133,36 @@ public final class MainActivity extends Activity {
     }
 
     private void addInfoRow(LinearLayout parent, String label, String value, boolean isLast) {
+        addInfoRow(parent, label, value, isLast, false, false);
+    }
+
+    private void addInfoRow(
+            LinearLayout parent,
+            String label,
+            String value,
+            boolean isLast,
+            boolean monospace,
+            boolean compact) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, dp(8), 0, isLast ? dp(2) : dp(10));
+        int topPad = dp(compact ? 6 : 8);
+        int bottomPad = dp(isLast ? (compact ? 6 : 2) : (compact ? 7 : 10));
+        row.setPadding(0, topPad, 0, bottomPad);
 
         TextView labelTv = new TextView(this);
         labelTv.setText(label);
         labelTv.setTextColor(this.palette.textPrimary);
-        labelTv.setTextSize(14f);
+        labelTv.setTextSize(compact ? 13.5f : 14f);
         labelTv.setTypeface(Typeface.DEFAULT_BOLD);
         row.addView(labelTv);
 
         TextView valTv = new TextView(this);
         valTv.setText(value);
         valTv.setTextColor(this.palette.textMuted);
-        valTv.setTextSize(13f);
+        valTv.setTextSize(compact ? 12.5f : 13f);
+        if (monospace) {
+            valTv.setTypeface(Typeface.MONOSPACE);
+        }
         valTv.setPadding(0, dp(2), 0, 0);
         row.addView(valTv);
 
@@ -931,16 +1282,34 @@ public final class MainActivity extends Activity {
     }
 
     private void launchThemeManager() {
-        try {
-            Intent intent = getPackageManager().getLaunchIntentForPackage(ThemeSystemIdentity.THEME_MANAGER_PACKAGE);
-            if (intent == null) {
-                Toast.makeText(this, "未找到可打开的主题商店界面", Toast.LENGTH_SHORT).show();
+        String themePackage = ThemeSystemIdentity.THEME_MANAGER_PACKAGE;
+        Intent launcher = getPackageManager().getLaunchIntentForPackage(themePackage);
+        if (launcher != null) {
+            try {
+                startActivity(launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                // The launcher entry may have been disabled since it was resolved.
             }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+
+        // HyperOS also exposes its theme home independently of the launcher icon.
+        Intent home = new Intent("com.miui.theme.action.VIEW_HOME").setPackage(themePackage);
+        try {
+            startActivity(home);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this, "主题商店未提供可用入口，请从系统设置打开", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openGitHubRepository() {
+        String url = getString(R.string.about_github_url);
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
             startActivity(intent);
-        } catch (Throwable th) {
-            Toast.makeText(this, "打开主题商店失败: " + th.getMessage(), Toast.LENGTH_SHORT).show();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            copyText("ThemeKeep GitHub", url, getString(R.string.about_open_url_failed));
         }
     }
 
@@ -956,11 +1325,170 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "当前没有可复制的日志", Toast.LENGTH_SHORT).show();
             return;
         }
+        copyText("ThemeKeep Logs", sb.toString(), "已复制日志到剪贴板");
+    }
+
+    private void copyAboutVersionInfo() {
+        StringBuilder info = new StringBuilder();
+        info.append("ThemeKeep ").append(getString(R.string.about_version, getSelfVersionText())).append('\n');
+        info.append("Device: ").append(Build.MODEL).append(" (").append(Build.DEVICE).append(")\n");
+        info.append("System: ").append(Build.VERSION.INCREMENTAL).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
+        if (!this.lastStatus.frameworkVersion.isEmpty()) {
+            info.append("\nFramework: ").append(this.lastStatus.frameworkVersion);
+        }
+        copyText("ThemeKeep Version", info.toString(), getString(R.string.about_version_copied));
+    }
+
+    private void copyText(String label, String text, String toastMessage) {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("ThemeKeep Logs", sb.toString()));
-            Toast.makeText(this, "已复制日志到剪贴板", Toast.LENGTH_SHORT).show();
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            Toast.makeText(this, toastMessage, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void showLicenseDialog() {
+        if (this.activeDialog != null && this.activeDialog.isShowing()) {
+            this.activeDialog.dismiss();
+        }
+        final String licenseText = readRawText(R.raw.libxposed_license);
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout root = makeCard(24, 20);
+        TextView heading = new TextView(this);
+        heading.setText(R.string.about_libxposed);
+        heading.setTextColor(this.palette.textPrimary);
+        heading.setTextSize(18f);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        root.addView(heading);
+
+        TextView sub = new TextView(this);
+        sub.setText(R.string.about_license_dialog_title);
+        sub.setTextColor(this.palette.textMuted);
+        sub.setTextSize(12.5f);
+        sub.setPadding(0, dp(2), 0, dp(12));
+        root.addView(sub);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(roundedBg(this.palette.surfaceAlt, this.palette.border, 1, 14));
+        scroll.setClipToOutline(true);
+        TextView body = new TextView(this);
+        body.setText(formatLicenseForDisplay(licenseText));
+        body.setTextColor(this.palette.textPrimary);
+        body.setTextSize(12.5f);
+        body.setLineSpacing(dpFloat(4f), 1f);
+        body.setPadding(dp(16), dp(14), dp(16), dp(14));
+        body.setTextIsSelectable(true);
+        scroll.addView(body);
+
+        int maxScrollHeight = Math.round(getResources().getDisplayMetrics().heightPixels * 0.56f);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, maxScrollHeight));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = dp(14);
+        root.addView(actions, actionsLp);
+
+        TextView copyBtn = makeButton(getString(R.string.about_license_copy), false);
+        copyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyText("Apache License 2.0", licenseText, getString(R.string.about_license_copied));
+            }
+        });
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        copyLp.rightMargin = dp(10);
+        actions.addView(copyBtn, copyLp);
+
+        TextView closeBtn = makeButton(getString(R.string.about_close), true);
+        closeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        actions.addView(closeBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            int width = Math.min(screenWidth - dp(32), dp(520));
+            window.setLayout(width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        }
+        this.activeDialog = dialog;
+        dialog.show();
+    }
+
+    /** Unwraps 80-column hard line breaks for clean mobile reading while preserving paragraphs. */
+    private static String formatLicenseForDisplay(String raw) {
+        String[] lines = raw.split("\\r?\\n");
+        StringBuilder out = new StringBuilder();
+        StringBuilder paragraph = new StringBuilder();
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                flushLicenseParagraph(out, paragraph);
+            } else if (trimmed.equals("Apache License")
+                    || trimmed.startsWith("Version ")
+                    || trimmed.startsWith("http://")
+                    || trimmed.startsWith("https://")) {
+                boolean hadGap = paragraph.length() == 0
+                        && out.length() > 0
+                        && out.charAt(out.length() - 1) != '\n';
+                flushLicenseParagraph(out, paragraph);
+                if (hadGap) {
+                    out.append("\n\n");
+                }
+                out.append(trimmed).append('\n');
+            } else {
+                if (paragraph.length() > 0) {
+                    paragraph.append(' ');
+                }
+                paragraph.append(trimmed);
+            }
+        }
+        flushLicenseParagraph(out, paragraph);
+        return out.toString().trim();
+    }
+
+    private static void flushLicenseParagraph(StringBuilder out, StringBuilder paragraph) {
+        if (paragraph.length() == 0) {
+            return;
+        }
+        if (out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
+            out.append('\n');
+        }
+        if (out.length() > 0) {
+            out.append('\n');
+        }
+        out.append(paragraph);
+        paragraph.setLength(0);
+    }
+
+    private String readRawText(int rawResId) {
+        try (InputStream in = getResources().openRawResource(rawResId);
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Throwable ignored) {
+            return "Apache License, Version 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0";
+        }
+    }
+
+    private Drawable rippleBg(int fillColor, int strokeColor, int strokeDp, float radiusDp) {
+        GradientDrawable content = roundedBg(fillColor, strokeColor, strokeDp, radiusDp);
+        GradientDrawable mask = roundedBg(Color.WHITE, 0, 0, radiusDp);
+        return new RippleDrawable(ColorStateList.valueOf(this.palette.rippleColor), content, mask);
     }
 
     private String getSelfVersionText() {
