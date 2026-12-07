@@ -16,7 +16,7 @@ import java.security.MessageDigest;
 
 /** Shared runtime checks for framework digests and verified system Theme Manager identity. */
 public final class ThemeSystemIdentity {
-    public static final String APP_PACKAGE = "dev.themekeep";
+    public static final String APP_PACKAGE = "io.github.clhikari.themekeep";
     public static final String THEME_MANAGER_PACKAGE = "com.android.thememanager";
     public static final String BRIDGE_LOG_PREFIX = "[ThemeStoreBridge] ";
     public static final String CONFIG_DIR = "/data/system/themekeep";

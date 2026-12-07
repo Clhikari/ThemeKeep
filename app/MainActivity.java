@@ -46,7 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import dev.themekeep.R;
+import io.github.clhikari.themekeep.R;
 import dev.themekeep.shared.ThemeSystemIdentity;
 
 /** Universal management UI for initializing root storage, toggling protection, and viewing live state. */

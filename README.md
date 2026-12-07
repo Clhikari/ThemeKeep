@@ -30,6 +30,8 @@
 
 安装前请准备好 KernelSU 或 Magisk，并安装符合上述要求的 Xposed 框架。
 
+当前包名为 `io.github.clhikari.themekeep`。如果装过旧包 `dev.themekeep`，请先在框架管理器里停用旧模块，再按下面的步骤安装新版。两个包会被 Android 识别为不同的应用。
+
 1. **启用模块。** 安装 ThemeKeep，在你使用的 Xposed 框架管理器里启用它，然后重启手机。
 2. **首次设置。** 打开 ThemeKeep，按提示允许 Root 权限，点「授权 Root 并初始化」，确认「启用主题保留总开关」已打开。
 3. **应用主题。** 点「打开主题商店」，应用本地主题或混搭组件，再回到 ThemeKeep 点「刷新」。

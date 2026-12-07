@@ -473,7 +473,7 @@ public final class AllTests {
     private static void testLegacyConfigMigrationAndIdentity() throws Exception {
         check("/data/system/themekeep".equals(ThemeSystemIdentity.CONFIG_DIR), "CONFIG_DIR uses /data/system/themekeep");
         check("/data/system/local_theme_guard".equals(ThemeSystemIdentity.LEGACY_CONFIG_DIR), "LEGACY_CONFIG_DIR keeps migration source");
-        check("dev.themekeep".equals(ThemeSystemIdentity.APP_PACKAGE), "APP_PACKAGE uses dev.themekeep");
+        check("io.github.clhikari.themekeep".equals(ThemeSystemIdentity.APP_PACKAGE), "APP_PACKAGE uses io.github.clhikari.themekeep");
 
         String oldFw = sha256Hex("old-fw".getBytes(StandardCharsets.UTF_8));
         String newFw = sha256Hex("new-fw".getBytes(StandardCharsets.UTF_8));
@@ -529,8 +529,8 @@ public final class AllTests {
         }
         String cycleEvent = "{\"event\":\"CYCLE_FINISH\",\"boot_id\":\"boot-uuid-123\",\"pid\":100,\"elapsed_ms\":500,\"cycle\":\"1\",\"data\":{\"matched\":46,\"dynamic\":46,\"errors\":0}}\n";
         String readyEvent = "{\"event\":\"HOOK_READY\",\"boot_id\":\"boot-uuid-123\",\"pid\":100,\"elapsed_ms\":300,\"cycle\":null,\"data\":{\"scope\":\"system\"}}\n";
-        String noisyMod = "dev.themekeep: DIAG {\"schema\":1}\ndev.themekeep: HASH_MATCH v1.0.0 source=registry matched_checks=1\n";
-        String readyMod = "dev.themekeep: [ThemeStoreBridge] HOOK_READY v1.0.0 writer_uid=6101 session=200:20:boot-uuid-123\n";
+        String noisyMod = "io.github.clhikari.themekeep: DIAG {\"schema\":1}\nio.github.clhikari.themekeep: HASH_MATCH v1.0.0 source=registry matched_checks=1\n";
+        String readyMod = "io.github.clhikari.themekeep: [ThemeStoreBridge] HOOK_READY v1.0.0 writer_uid=6101 session=200:20:boot-uuid-123\n";
 
         GuardStoreManager.applyDiagnosticsAndLogs(st, noisyEvents.toString(), readyEvent, cycleEvent, noisyMod, readyMod);
         check(st.systemHookReady && st.bridgeHookReady && st.lastErrors == 0,
@@ -538,12 +538,12 @@ public final class AllTests {
         check(st.bridgeLogs.size() == 1 && !st.bridgeLogs.get(0).contains(": DIAG {"),
                 "GuardStoreManager filters duplicate DIAG JSON out of module log tab");
         GuardStoreManager.applyDiagnosticsAndLogs(st, "", readyEvent, "", "", readyMod
-                + "dev.themekeep: [ThemeStoreBridge] INACTIVE initialization failed session=200:20:boot-uuid-123\n"
-                + "dev.themekeep: INACTIVE: failed session=100:10:boot-uuid-123\n");
+                + "io.github.clhikari.themekeep: [ThemeStoreBridge] INACTIVE initialization failed session=200:20:boot-uuid-123\n"
+                + "io.github.clhikari.themekeep: INACTIVE: failed session=100:10:boot-uuid-123\n");
         check(!st.systemHookReady && !st.bridgeHookReady, "Current INACTIVE supersedes journal and module READY");
         GuardStoreManager.applyDiagnosticsAndLogs(st, "", readyEvent.replace("300", "50"), "", "",
                 readyMod.replace("boot-uuid-123", "previous-boot") + readyMod.replace("200:20", "200:17")
-                + "dev.themekeep: [ThemeStoreBridge] HOOK_READY old unscoped entry\n");
+                + "io.github.clhikari.themekeep: [ThemeStoreBridge] HOOK_READY old unscoped entry\n");
         check(!st.systemHookReady && !st.bridgeHookReady, "Old boot, recycled PID and unscoped logs cannot activate live status");
         long bootWall = dev.themekeep.shared.ProcessSession.bootWallSeconds();
         GuardStoreManager.applyDiagnosticsAndLogs(st, "", readyEvent.replace("boot-uuid-123", "unknown")
